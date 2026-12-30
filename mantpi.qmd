@@ -1,0 +1,249 @@
+---
+title: "Manhattan TPI"
+author:
+  - name: "Econometric Arts"
+    email: econometricarts@gmail.com
+    phone: "+52 449 000 0000"
+    url: https://github.io
+    orcid: 0009-0005-2728-7878
+    affiliations:
+      - name: "Econometric Arts es técnica en el análisis estadístico y ciencia de datos con alto rigor"
+format: html
+editor: visual
+project:
+  type: website
+  output-dir: docs
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, message = F, warning = F)
+```
+
+```{r, echo=FALSE,eval=TRUE,warning=FALSE,include=FALSE}
+rm(list=ls())
+
+if(!require(seasonal)) install.packages("seasonal")
+if(!require(forecast)) install.packages("forecast")
+if(!require(portes)) install.packages("portes")
+if(!require(TSA)) install.packages("TSA")
+if(!require(readxl)) install.packages("readxl")
+if(!require(siebanxicor)) install.packages("siebanxicor")
+if(!require(tidyverse)) install.packages("tidyverse")
+if(!require(lubridate)) install.packages("lubridate")
+if(!require(tseries)) install.packages("tseries")
+if(!require(ggplot2)) install.packages("ggplot2")
+if(!require(forecast)) install.packages("forecast")
+if(!require(zoo)) install.packages("zoo")
+if(!require(TSstudio)) install.packages("TSstudio")
+if(!require(scales)) install.packages("scales")
+#if(!require(rJava)) install.packages("rJava")
+#if(!require(xlsxjars)) install.packages("xlsxjars")
+if(!require(readr)) install.packages("readr")
+if(!require(ggthemes)) install.packages("ggthemes")
+if(!require(xts)) install.packages("xts")
+if(!require(plotly)) install.packages("plotly")
+if(!require(gapminder)) install.packages("gapminder")
+
+library(seasonal)
+library(forecast)
+library(portes)
+library(TSA)
+library(readxl)
+library(siebanxicor)
+library(tidyverse)
+library(lubridate)
+library(tseries)
+library(ggplot2)
+library(forecast)
+library(zoo)
+library(TSstudio)
+library(scales)
+#library(rJava)
+#library(xlsxjars)
+library(readr)
+library(ggthemes)
+library(xts)
+library(plotly)
+library(gapminder)
+
+setwd("/Volumes/KINGSTON/mantpi")
+```
+
+## Índice *Manhattan* de precios al turista internacional
+
+::: {style="text-align: justify"}
+Hasta ahora no se cuentaba con un índice de precios al turista internacional que visita México (flujo receptor) o para aquellos mexicanos que visitan otros países (flujo emisor). Este índice, denominado *Manhattan TP*I, cumple con ambos objetivos.
+:::
+
+## Variables para el cálculo
+
+::: {style="text-align: justify"}
+Las variables para el cálculo del *Manhattan TP*I son las siguientes:
+
+1.  INEGI, Índice Nacional del Precios al Consumidor, índice general base 2018
+
+2.  INEGI, Clasificación del Consumo Individual por Finalidades (CCIF) mensual:
+
+    -   255 Servicios turísticos en paquete
+
+    -   270 Hoteles
+
+3.  BLS, Consumer Price Index for All Urban Consumer (CPI-U) All items in U.S. city average: All urban consumers, not seasonally adjusted.
+
+4.  BLS, Consumer Price Index for All Urban Consumer (CPI-U) All items in U.S. city average: Recreation.
+:::
+
+```{r, echo=FALSE,eval=TRUE,warning=FALSE,include=TRUE}
+pondata<-as.matrix(read_excel('datapond.xlsx')[,2:6])
+mes<-substr(seq(as.Date('2018-01-01'),as.Date('2026-08-01'),by='month'),1,7)
+pond<-cbind((pondata[,1]/(pondata[7,1]))*100,
+            (pondata[,2]/(pondata[7,2]))*100,
+            (pondata[,3]/(pondata[7,3]))*100,
+            (pondata[,4]/(pondata[7,4]))*100,
+            (pondata[,5]/(pondata[7,5]))*100,
+            c(rep(NA,dim(pondata)[1])))
+colnames(pond)<-c('inpc','usaipc','usaipcrec','inpcpaq','inpchotel','pond')
+tspond<-ts(pond,start = c(2018,1),frequency = 12)
+pond[,6]<-c(rowSums(cbind(pond[,1]*(1/(dim(pond)[2]-1)),
+                          pond[,2]*(1/(dim(pond)[2]-1)),
+                          pond[,3]*(1/(dim(pond)[2]-1)),
+                          pond[,4]*(1/(dim(pond)[2]-1)),
+                          pond[,5]*(1/(dim(pond)[2]-1)))))
+
+W<-t(as.matrix(rep((1/(dim(pond)[2]-1)),(dim(pond)[2]-1))))
+for (i in (2:dim(pond)[1])){
+  roW<-c(abs(pond[i,1:5]-pond[(i-1),1:5])/sum(abs(pond[i,1:5]-pond[(i-1),1:5])))
+  W<-rbind(W,roW)
+}
+
+wpond<-rowSums((W)*(pond[,(1:5)]))
+Windex<-cbind(pond,wpond)
+tsWindex<-ts(Windex,start = c(2018,1),frequency = 12)
+```
+
+## Metodología del cálculo
+
+::: {style="text-align: justify"}
+Se calcula el vector de cambios $d^{j}_{k}$ por cada mes en serio de $T$ periodos. Sean $u$ y $v$ vectores que denotan la información del *k-ésimo* mes, de los $J$ índices de precios para modelar la actividad turística receptiva y la del mes inmedaito anterior $k-1$; respectivamente.
+
+$$
+\begin{equation*}\begin{aligned}\sum^{J}_{j=1} d^{j}_{k}=&\sum^{J}_{j=1} \frac{\left| u^{j}_{k} - v^{j}_{k-1} \right|}{\sum^{J}_{j=1} \left| u^{j}_{k} - v^{j}_{k-1} \right|}=& 1\end{aligned}\end{equation*}
+$$
+
+En otras palabras, se obtienen las contribuciones relativas a la distancia de *Manhattan* para ponderar los $J$ índices considerados para modelar, obteniendo una matriz de contribuciones relativas $D$. Para obtener los ponderadores del índice de precios definitivo para modelar el flujo de turistas receptor se obtiene la suma por renglón (que denota cada mes) del producto *Hadamard* $(\odot)$ de $R$ matriz de información de los índices de precios considerados por la matriz de contribuciones relativas $D$.
+
+$$
+\begin{equation*}
+\begin{aligned}
+\mathring{P}=&
+\begin{pmatrix}
+D \odot R
+\end{pmatrix}
+=&
+\begin{pmatrix}
+\left( \frac{\left| u^{1}_{1} - v^{1}_{1} \right|}{\sum^{K}_{j=1} \left| u^{1}_{1} - v^{1}_{1} \right|}\right) p^{1}_{1} &
+\left( \frac{\left| u^{2}_{1} - v^{2}_{1} \right|}{\sum^{K}_{j=1} \left| u^{2}_{1} - v^{2}_{1} \right|}\right) p^{2}_{1} & 
+\cdots & 
+\left( \frac{\left| u^{K}_{1} - v^{K}_{1} \right|}{\sum^{K}_{j=1} \left| u^{K}_{1} - v^{K}_{1} \right|}\right) p^{K}_{1} 
+\\
+\left( \frac{\left| u^{1}_{2} - v^{1}_{2} \right|}{\sum^{K}_{j=1} \left| u^{1}_{2} - v^{1}_{2} \right|}\right) p^{1}_{2} &
+\left( \frac{\left| u^{2}_{2} - v^{2}_{2} \right|}{\sum^{K}_{j=1} \left| u^{2}_{2} - v^{2}_{2} \right|}\right) p^{2}_{2} & 
+\cdots & 
+\left( \frac{\left| u^{K}_{2} - v^{K}_{2} \right|}{\sum^{K}_{j=1} \left| u^{K}_{2} - v^{K}_{2} \right|}\right) p^{K}_{2} 
+\\
+\vdots & \vdots & \ddots & \vdots\\
+\\
+\left( \frac{\left| u^{1}_{T} - v^{1}_{T} \right|}{\sum^{K}_{j=1} \left| u^{1}_{T} - v^{1}_{T} \right|}\right) p^{1}_{T} &
+\left( \frac{\left| u^{2}_{T} - v^{2}_{T} \right|}{\sum^{K}_{j=1} \left| u^{2}_{T} - v^{2}_{T} \right|}\right) p^{2}_{T} & 
+\cdots & 
+\left( \frac{\left| u^{K}_{T} - v^{K}_{T} \right|}{\sum^{K}_{j=1} \left| u^{K}_{T} - v^{K}_{T} \right|}\right) p^{K}_{T} 
+\end{pmatrix}
+\end{aligned}
+\end{equation*}
+$$ Tal como se puede verificar, el vector de precios al turista internacional es la suma por renglón de la matris $\mathring{P}$
+
+$$
+\begin{equation*}
+\begin{aligned}
+\dot{p}=&
+\begin{pmatrix}
+\sum^{K}_{k=1} \mathring{p}^{k}_{1}    \\
+\sum^{K}_{k=1} \mathring{p}^{k}_{2}    \\
+\vdots                      \\
+\sum^{K}_{k=1} \mathring{p}^{k}_{T}    
+\end{pmatrix}
+\end{aligned}
+\end{equation*}
+$$ Entonces, la matriz de información y el *Manhattan* TPI se ven tabulados de la siguiente forma.
+
+```{r}
+#| echo: false
+#knitr::kable(head(tsWindex,10),digits = 5,
+#                  caption = 'Tabla 1. Datos para calcular el Manhattan TPI')
+head(round(tsWindex[,c(1:5,7)],4),12)
+```
+
+...
+
+```{r}
+#| echo: false
+#knitr::kable(head(tsWindex,10),digits = 5,
+#                  caption = 'Tabla 1. Datos para calcular el Manhattan TPI')
+tail(round(tsWindex[,c(1:5,7)],4),12)
+```
+:::
+
+## Resultado del Índice *Manhattan* TPI
+
+::: {style="text-align: justify"}
+Finalmente, la siguiente es la representación gráfica de la misma matriz de información y el *Manhattan* TPI mediante una visualización dinámica.
+:::
+
+```{r}
+#| echo: false
+pts <- seq(as.Date("2018-01-01"), by = "month", length.out = dim(tsWindex)[1])
+
+inpc          <- xts(tsWindex[,1], order.by = pts)
+usaipc       <- xts(tsWindex[,2], order.by = pts)
+usaipcrec    <- xts(tsWindex[,3], order.by = pts)
+inpcpaq       <- xts(tsWindex[,4], order.by = pts)
+inpchotel     <- xts(tsWindex[,5], order.by = pts)
+ManhattanTPI  <- xts(tsWindex[,7], order.by = pts)
+
+ts_plot(cbind(inpc,
+              usaipc,
+              usaipcrec,
+              inpcpaq,
+              inpchotel,
+              ManhattanTPI),
+        width = 2,
+        color = NULL,
+        slider = TRUE,
+        title = "Índice Manhattan de precios al turista internacional",
+        Ytitle = "Valores base julio 2018",
+        Xtitle = "Periodo mensual")
+
+
+```
+
+## Conclusiones
+
+::: {style="text-align: justify"}
+El *Manhattan* TPI es un índice que cumple el doble propósito de servir como referencia para le flujo receptor y emisor de viajeros internacionales en México porque las variables del inpc del INEGI, el general junto con los relacionados a los paquetes turíticos y hoteles, resuelven el aspecto de consumo en la canasta de los viajeros internacionales del exterior y el aspecto sustitutivo de los viajeros internacionales mexicanos. Es decir, un viajero internacional del extrajero tiene en su canasta viajar hacia México o viajar a otro país (incluso viajar dentro de su propio país) tal como si fuesen bienes sustituvos en su decisión. Por lo tanto, la información del U.S.-BLS nos modela la canasta del consumo turístico fuera de México.
+
+Los índices para calcular el *Manhattan* TPI tienen base en julio de 2018, pero, dado que su contrucción se fundamenta en vectores de cambios $d^{j}_{k}$ por cada mes en serie de $T$ periodos, no es necesario rebasificar los distintos indices a un mismo periodo. Por lo tanto, el *Manhattan* TPI puede ser calcualdo inmediatamente con la infromación que se actualiza mes con mes y, mucho mejor aún, puede ser utilizado y llevado a una base arbitraria y fija para ser incluído en para obtener más resultados y análisis, como el Índice de Turismo Internacional Receptor en México que calcula Econometric Arts.
+
+Finalmente, conviene decir que Econometric Arts denomina esta propuesta de índice como *Manhattan* TPI de manera arbitraria, siendo cierto que no hay un precedente metodológico relacionado con índices *Manhattan* como sí los hay del tipo *Laspeyres*, *Paasche, Fisher,* sintéticos o compuestos; entre otros.
+:::
+
+## Referencias
+
+::: {style="text-align: justify"}
+1.  [INEGI, Índice Nacional de Precios al Consumidor](https://www.inegi.org.mx/app/indicadores/?tm=3)
+
+2.  [INEGI, Clasificación del Consumo Individual por Finalidades (CCIF) mensual](https://www.inegi.org.mx/app/indicesdepreciosv2/Estructura.aspx?idEstructura=112001700080&T=%C3%8Dndices%20de%20Precios%20al%20Consumidor&ST=Clasificaci%C3%B3n%20del%20consumo%20individual%20por%20finalidades%28CCIF%29%20%28mensual%29)
+
+3.  [BLS, Consumer Price Index for All Urban Consumer (CPI-U) All items in U.S. city average: All urban consumers, not seasonally adjusted.](https://data.bls.gov/timeseries/CUUR0000SA0&output_view=pct_1mth)
+
+4.  [BLS, Consumer Price Index for All Urban Consumer (CPI-U) All items in U.S. city average: Recreation.](https://data.bls.gov/toppicks?survey=cu)
+:::
